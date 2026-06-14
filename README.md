@@ -33,6 +33,7 @@ python main.py              # spring double pendulum (default)
 python main.py spring_double
 python main.py pendulum     # single rigid rod
 python main.py double       # rigid double pendulum
+python main.py triple       # rigid triple pendulum
 python main.py gear         # meshed gear pair
 python main.py gear_train   # three-gear train
 python main.py rack         # rack and pinion
