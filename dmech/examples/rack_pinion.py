@@ -48,7 +48,7 @@ def build() -> RackPinionConfig:
     )
 
 
-def run():
+def run(_args=None):
     config = build()
     model = models.RackPinionModel.from_config(config)
     solution, t_eval = integrate_system(config.system, fps=model.fps, t_max=6.0)

@@ -58,7 +58,7 @@ def build() -> SpringPendulumConfig:
     )
 
 
-def run():
+def run(_args=None):
     config = build()
     model = models.SpringModel.from_config(config)
     solution, t_eval = integrate_system(config.system, fps=model.fps)

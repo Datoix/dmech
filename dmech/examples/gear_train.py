@@ -57,7 +57,7 @@ def build() -> GearTrainConfig:
     )
 
 
-def run():
+def run(_args=None):
     config = build()
     model = models.GearModel.from_config(config)
     solution, t_eval = integrate_system(

@@ -66,7 +66,7 @@ def build() -> DoublePendulumConfig:
     )
 
 
-def run():
+def run(_args=None):
     config = build()
     model = models.RodModel.from_config(config)
     solution, t_eval = integrate_system(config.system, fps=model.fps)
