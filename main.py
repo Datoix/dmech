@@ -1,7 +1,6 @@
 import argparse
 
 from dmech.examples import (
-    double_pendulum,
     gear_pair,
     gear_train,
     n_body_pendulum,
@@ -15,7 +14,6 @@ from dmech.examples.registry import Example, ExampleRegistry
 REGISTRY = ExampleRegistry([
     Example("spring", spring_pendulum.run, aliases=("spring_double",), default=True),
     Example("pendulum", pendulum.run),
-    Example("double", double_pendulum.run),
     Example("triple", triple_pendulum.run, aliases=("triple_pendulum",)),
     Example("nbody", n_body_pendulum.run, aliases=("n_body",)),
     Example("gear", gear_pair.run),

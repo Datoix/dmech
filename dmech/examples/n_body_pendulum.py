@@ -30,7 +30,6 @@ def build(n: int = 5) -> NBodyPendulumConfig:
 
     pivot[0], pivot[1] = 0.0, 0.0
 
-    # Initialize bob positions via cumulative sum of rod vectors
     cx, cy = 0.0, 0.0
     for i, bob in enumerate(bobs):
         cx += rod_lengths[i] * math.cos(angles[i])
@@ -48,7 +47,6 @@ def build(n: int = 5) -> NBodyPendulumConfig:
     pin.map_coords(jnp.array([[0, 0], [0, 1]]))
     system.add_constraint(pin)
 
-    # Link pivot -> bob0, bob0 -> bob1, ...
     prev = pivot
     for i, bob in enumerate(bobs):
         rod = Distance(rod_lengths[i])
