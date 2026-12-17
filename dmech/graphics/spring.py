@@ -32,7 +32,7 @@ class SpringView(AnimationView):
         n = self.n_coords
         pos = self.solution.y[:n]
         vel = self.solution.y[n:]
-        masses = np.array([m for entity in self.system.entities for m in entity.mass])
+        masses = np.array([m for body in self.system.bodies for m in body.mass])
         ke = 0.5 * np.sum(masses[:, None] * vel**2, axis=0)
         pe_grav = (
             masses[1] * model.gravity * pos[1]

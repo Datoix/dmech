@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from dmech import ConstantForce, Distance, Entity, Fixed, System
+from dmech import FixPoint, Gravity2D, Point, Rod, System
 from dmech import models
 from dmech.graphics import Animator, RodView
 from dmech.integrator import integrate_system
@@ -23,46 +23,33 @@ def build(n: int = 5) -> NBodyPendulumConfig:
     theta0 = math.pi / 2 + 0.5
     angles = [theta0 + 0.4 * i for i in range(n)]
 
-    pivot = Entity(mass=[1.0, 1.0])
-    bobs = [Entity(mass=[m, m]) for m in masses]
-
-    pivot[0], pivot[1] = 0.0, 0.0
-
+    pivot = Point("pivot", mass=1.0, xy=(0.0, 0.0))
+    bobs = []
     cx, cy = 0.0, 0.0
-    for i, bob in enumerate(bobs):
+    for i, mass in enumerate(masses):
         cx += rod_lengths[i] * math.cos(angles[i])
         cy += rod_lengths[i] * math.sin(angles[i])
-        bob[0] = cx
-        bob[1] = cy
+        bobs.append(Point(f"bob{i + 1}", mass=mass, xy=(cx, cy)))
 
     system = System()
-    system.add_entity(pivot)
+    system.add_body(pivot)
     for bob in bobs:
-        system.add_entity(bob)
-
-    pin = Fixed([0.0, 0.0])
-    pin.fix(pivot)
-    system.add_constraint(pin)
+        system.add_body(bob)
+    system.add_joint(FixPoint("pin", pivot, (0.0, 0.0)))
 
     prev = pivot
     for i, bob in enumerate(bobs):
-        rod = Distance(rod_lengths[i])
-        rod.link(prev, bob)
-        system.add_constraint(rod)
+        system.add_joint(Rod(f"rod{i + 1}", prev, bob, rod_lengths[i]))
         prev = bob
-
     for bob in bobs:
-        system.add_force(ConstantForce(bob, 1, -gravity * bob.mass[0]))
-
+        system.add_force(Gravity2D(bob, g=gravity))
     system.initialize()
-
-    total_length = sum(rod_lengths)
 
     return NBodyPendulumConfig(
         system=system,
         rod_lengths=tuple(rod_lengths),
         gravity=gravity,
-        view_radius=total_length * 1.15,
+        view_radius=sum(rod_lengths) * 1.15,
         title=f"{n}-Body Pendulum",
     )
 
@@ -71,6 +58,6 @@ def run(_args=None):
     n = getattr(_args, "n", 5) if _args is not None else 5
     config = build(n)
     model = models.RodModel.from_config(config)
-    solution, t_eval = integrate_system(config.system, fps=model.fps)
+    traj = integrate_system(config.system, fps=model.fps)
     print("Calculation complete! Playing animation...")
-    Animator(t_eval, RodView(model, solution)).run()
+    Animator(traj.t, RodView(model, traj)).run()

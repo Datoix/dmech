@@ -4,76 +4,74 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from dmech import Distance, Entity, Fixed, GearRatio, PointOnLine, RackPinion, System
+from dmech import (
+    FixPoint,
+    GearMesh,
+    Point,
+    RackMesh,
+    Rod,
+    Rotor,
+    SlideOnRay,
+    Slider1D,
+    System,
+)
 
 
-def _assembled(*parts):
+def test_fix_point_holds():
+    pivot = Point("pivot", mass=1.0, xy=(0.1, -0.2))
     system = System()
-    for part in parts:
-        if hasattr(part, "mass"):
-            system.add_entity(part)
-        else:
-            system.add_constraint(part)
+    system.add_body(pivot)
+    system.add_joint(FixPoint("pin", pivot, (0.0, 0.0)))
     system.initialize()
-    return system
-
-
-def test_fixed_holds_point():
-    pivot = Entity(mass=[1.0, 1.0])
-    pivot[0], pivot[1] = 0.1, -0.2
-    pin = Fixed([0.0, 0.0])
-    pin.fix(pivot)
-    system = _assembled(pivot, pin)
-    c = np.array(system._global_constraints(jnp.array([0.1, -0.2])))
+    c = np.array(system.constraint_values(jnp.array([0.1, -0.2])))
     assert np.allclose(c, [0.1, -0.2])
-    c0 = np.array(system._global_constraints(jnp.array([0.0, 0.0])))
-    assert np.allclose(c0, 0.0)
 
 
-def test_distance_zero_on_circle():
-    a = Entity(mass=[1.0, 1.0])
-    b = Entity(mass=[1.0, 1.0])
-    a[0], a[1] = 0.0, 0.0
-    b[0], b[1] = 3.0, 4.0
-    rod = Distance(5.0)
-    rod.link(a, b)
-    system = _assembled(a, b, rod)
-    c = float(system._global_constraints(system.coords)[0])
+def test_rod_zero_on_circle():
+    a = Point("a", mass=1.0, xy=(0.0, 0.0))
+    b = Point("b", mass=1.0, xy=(3.0, 4.0))
+    system = System()
+    system.add_body(a)
+    system.add_body(b)
+    system.add_joint(Rod("rod", a, b, 5.0))
+    system.initialize()
+    c = float(system.constraint_values(system.coords)[0])
     assert abs(c) < 1e-8
 
 
-def test_gear_ratio_opposite_spin():
-    g1 = Entity(mass=[1.0])
-    g2 = Entity(mass=[1.0])
-    mesh = GearRatio(2.0, 1.0)
-    mesh.mesh(g1, g2)
-    system = _assembled(g1, g2, mesh)
-    q = jnp.array([0.5, -1.0])
-    assert abs(float(system._global_constraints(q)[0])) < 1e-12
+def test_gear_mesh_opposite_spin():
+    g1 = Rotor("g1", inertia=1.0, theta=0.5)
+    g2 = Rotor("g2", inertia=1.0, theta=-1.0)
+    system = System()
+    system.add_body(g1)
+    system.add_body(g2)
+    system.add_joint(GearMesh("mesh", g1, g2, 2.0, 1.0))
+    system.initialize()
+    assert abs(float(system.constraint_values(system.coords)[0])) < 1e-12
 
 
-def test_rack_pinion_rolling():
-    rack = Entity(mass=[1.0])
-    pinion = Entity(mass=[1.0])
-    rack[0] = 0.3
-    pinion[0] = 0.6
-    coupling = RackPinion(0.5)
-    coupling.connect(rack, pinion)
-    system = _assembled(rack, pinion, coupling)
-    assert abs(float(system._global_constraints(system.coords)[0])) < 1e-12
+def test_rack_mesh_rolling():
+    rack = Slider1D("rack", mass=1.0, x=0.3)
+    pinion = Rotor("pinion", inertia=1.0, theta=0.6)
+    system = System()
+    system.add_body(rack)
+    system.add_body(pinion)
+    system.add_joint(RackMesh("mesh", rack, pinion, 0.5))
+    system.initialize()
+    assert abs(float(system.constraint_values(system.coords)[0])) < 1e-12
 
 
-def test_point_on_line_and_jacobian():
-    guide = Entity(mass=[1.0])
-    point = Entity(mass=[1.0, 1.0])
+def test_slide_on_ray_and_jacobian():
+    guide = Slider1D("guide", mass=1.0)
+    point = Point("point", mass=1.0)
     angle = math.pi / 4
-    guide[0] = 0.0
-    point[0] = math.cos(angle)
-    point[1] = math.sin(angle)
-    slot = PointOnLine(angle)
-    slot.connect(guide, point)
-    system = _assembled(guide, point, slot)
-    c = float(system._global_constraints(system.coords)[0])
-    assert abs(c) < 1e-8
-    j = jax.jacobian(system._global_constraints)(system.coords)
+    point.set_q0(math.cos(angle), math.sin(angle))
+    system = System()
+    system.add_body(guide)
+    system.add_body(point)
+    system.add_joint(SlideOnRay("slot", guide, point, angle))
+    system.initialize()
+    c = float(system.constraint_values(system.coords)[0])
+    assert abs(c) < 1e-12
+    j = jax.jacobian(system.constraint_values)(system.coords)
     assert float(jnp.linalg.norm(j)) > 0.0

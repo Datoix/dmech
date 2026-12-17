@@ -3,14 +3,13 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from dmech import Entity, System
+from dmech import Point, System
 from dmech.integrator import integrate_system
 
 
 def test_integrator_raises_on_solve_ivp_failure():
     system = System()
-    body = Entity(mass=[1.0])
-    system.add_entity(body)
+    system.add_body(Point("p", mass=1.0))
     system.initialize()
 
     class Failed:

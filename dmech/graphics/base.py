@@ -24,7 +24,7 @@ def constraint_drift_series(system: System, solution: Any, n_coords: int) -> np.
     drifts = []
     for frame in range(solution.y.shape[1]):
         q = jnp.array(solution.y[:n_coords, frame], dtype=jnp.float64)
-        c = system._global_constraints(q)
+        c = system.constraint_values(q)
         drifts.append(float(np.max(np.abs(np.array(c)))))
     return np.array(drifts)
 

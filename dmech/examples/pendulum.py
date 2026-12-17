@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from dmech import ConstantForce, Distance, Entity, Fixed, System
+from dmech import FixPoint, Gravity2D, Point, Rod, System
 from dmech import models
 from dmech.graphics import Animator, RodView
 from dmech.integrator import integrate_system
@@ -22,26 +22,19 @@ def build() -> PendulumConfig:
     gravity = 9.81
     theta0 = math.pi / 2 + 0.5
 
-    pivot = Entity(mass=[1.0, 1.0])
-    bob = Entity(mass=[bob_mass, bob_mass])
-
-    pivot[0], pivot[1] = 0.0, 0.0
-    bob[0] = rod_length * math.cos(theta0)
-    bob[1] = rod_length * math.sin(theta0)
+    pivot = Point("pivot", mass=1.0, xy=(0.0, 0.0))
+    bob = Point(
+        "bob",
+        mass=bob_mass,
+        xy=(rod_length * math.cos(theta0), rod_length * math.sin(theta0)),
+    )
 
     system = System()
-    system.add_entity(pivot)
-    system.add_entity(bob)
-
-    pin = Fixed([0.0, 0.0])
-    pin.fix(pivot)
-    system.add_constraint(pin)
-
-    rod = Distance(rod_length)
-    rod.link(pivot, bob)
-    system.add_constraint(rod)
-
-    system.add_force(ConstantForce(bob, 1, -gravity * bob.mass[0]))
+    system.add_body(pivot)
+    system.add_body(bob)
+    system.add_joint(FixPoint("pin", pivot, (0.0, 0.0)))
+    system.add_joint(Rod("rod", pivot, bob, rod_length))
+    system.add_force(Gravity2D(bob, g=gravity))
     system.initialize()
 
     return PendulumConfig(
@@ -55,6 +48,6 @@ def build() -> PendulumConfig:
 def run(_args=None):
     config = build()
     model = models.RodModel.from_config(config)
-    solution, t_eval = integrate_system(config.system, fps=model.fps)
+    traj = integrate_system(config.system, fps=model.fps)
     print("Calculation complete! Playing animation...")
-    Animator(t_eval, RodView(model, solution)).run()
+    Animator(traj.t, RodView(model, traj, config.system)).run()

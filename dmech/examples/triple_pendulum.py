@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from dmech import ConstantForce, Distance, Entity, Fixed, System
+from dmech import FixPoint, Gravity2D, Point, Rod, System
 from dmech import models
 from dmech.graphics import Animator, RodView
 from dmech.integrator import integrate_system
@@ -24,57 +24,47 @@ def build() -> TriplePendulumConfig:
     theta2 = math.pi / 2 + 1.2
     theta3 = math.pi / 2 + 0.8
 
-    pivot = Entity(mass=[1.0, 1.0])
-    bob1 = Entity(mass=[m1, m1])
-    bob2 = Entity(mass=[m2, m2])
-    bob3 = Entity(mass=[m3, m3])
-
-    pivot[0], pivot[1] = 0.0, 0.0
-    bob1[0] = l1 * math.cos(theta1)
-    bob1[1] = l1 * math.sin(theta1)
-    bob2[0] = bob1[0] + l2 * math.cos(theta2)
-    bob2[1] = bob1[1] + l2 * math.sin(theta2)
-    bob3[0] = bob2[0] + l3 * math.cos(theta3)
-    bob3[1] = bob2[1] + l3 * math.sin(theta3)
+    pivot = Point("pivot", mass=1.0, xy=(0.0, 0.0))
+    bob1 = Point("bob1", mass=m1, xy=(l1 * math.cos(theta1), l1 * math.sin(theta1)))
+    bob2 = Point(
+        "bob2",
+        mass=m2,
+        xy=(
+            bob1.q0[0] + l2 * math.cos(theta2),
+            bob1.q0[1] + l2 * math.sin(theta2),
+        ),
+    )
+    bob3 = Point(
+        "bob3",
+        mass=m3,
+        xy=(
+            bob2.q0[0] + l3 * math.cos(theta3),
+            bob2.q0[1] + l3 * math.sin(theta3),
+        ),
+    )
 
     system = System()
-    system.add_entity(pivot)
-    system.add_entity(bob1)
-    system.add_entity(bob2)
-    system.add_entity(bob3)
-
-    pin = Fixed([0.0, 0.0])
-    pin.fix(pivot)
-    system.add_constraint(pin)
-
-    rod1 = Distance(l1)
-    rod1.link(pivot, bob1)
-    system.add_constraint(rod1)
-
-    rod2 = Distance(l2)
-    rod2.link(bob1, bob2)
-    system.add_constraint(rod2)
-
-    rod3 = Distance(l3)
-    rod3.link(bob2, bob3)
-    system.add_constraint(rod3)
-
+    for body in (pivot, bob1, bob2, bob3):
+        system.add_body(body)
+    system.add_joint(FixPoint("pin", pivot, (0.0, 0.0)))
+    system.add_joint(Rod("rod1", pivot, bob1, l1))
+    system.add_joint(Rod("rod2", bob1, bob2, l2))
+    system.add_joint(Rod("rod3", bob2, bob3, l3))
     for bob in (bob1, bob2, bob3):
-        system.add_force(ConstantForce(bob, 1, -gravity * bob.mass[0]))
-
+        system.add_force(Gravity2D(bob, g=gravity))
     system.initialize()
 
     return TriplePendulumConfig(
         system=system,
         rod_lengths=(l1, l2, l3),
         gravity=gravity,
-        view_radius=(l1 + l2 + l3) * 1.2,
+        view_radius=(l1 + l2 + l3) * 1.15,
     )
 
 
 def run(_args=None):
     config = build()
     model = models.RodModel.from_config(config)
-    solution, t_eval = integrate_system(config.system, fps=model.fps)
+    traj = integrate_system(config.system, fps=model.fps)
     print("Calculation complete! Playing animation...")
-    Animator(t_eval, RodView(model, solution)).run()
+    Animator(traj.t, RodView(model, traj, config.system)).run()

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from dmech import ConstantForce, Entity, GearRatio, System
+from dmech import ConstantForce, GearMesh, Rotor, System
 from dmech import models
 from dmech.graphics import Animator, GearView
 from dmech.integrator import integrate_system
@@ -21,27 +21,21 @@ def build() -> GearPairConfig:
     separation = r1 + r2
     cx_a, cx_b = -separation / 2, separation / 2
 
-    gear_a = Entity(mass=[0.8])
-    gear_b = Entity(mass=[0.5])
-    gear_a[0] = 0.0
-    gear_b[0] = 0.0
+    gear_a = Rotor("gear_a", inertia=0.8)
+    gear_b = Rotor("gear_b", inertia=0.5)
 
     system = System()
-    system.add_entity(gear_a)
-    system.add_entity(gear_b)
-
-    mesh = GearRatio(r1, r2)
-    mesh.mesh(gear_a, gear_b)
-    system.add_constraint(mesh)
-
-    system.add_force(ConstantForce(gear_a, 0, 2.0))
+    system.add_body(gear_a)
+    system.add_body(gear_b)
+    system.add_joint(GearMesh("mesh", gear_a, gear_b, r1, r2))
+    system.add_force(ConstantForce(gear_a, 0, 2.0, name="drive_torque"))
     system.initialize()
 
     return GearPairConfig(
         system=system,
         gear_centers=((cx_a, 0.0), (cx_b, 0.0)),
         gear_radii=(r1, r2),
-        angle_indices=(0, 1),
+        angle_indices=(gear_a.index, gear_b.index),
         view_radius=separation * 1.4,
     )
 
@@ -49,6 +43,6 @@ def build() -> GearPairConfig:
 def run(_args=None):
     config = build()
     model = models.GearModel.from_config(config)
-    solution, t_eval = integrate_system(config.system, fps=model.fps, t_max=6.0)
+    traj = integrate_system(config.system, fps=model.fps, t_max=6.0)
     print("Calculation complete! Playing animation...")
-    Animator(t_eval, GearView(model, solution, config.system)).run()
+    Animator(traj.t, GearView(model, traj, config.system)).run()

@@ -3,11 +3,13 @@ from dataclasses import dataclass
 
 from dmech import (
     CoordinateSpring,
-    Distance,
-    Entity,
-    Fixed,
-    PointOnLine,
-    RackPinion,
+    FixPoint,
+    Point,
+    RackMesh,
+    Rod,
+    Rotor,
+    SlideOnRay,
+    Slider1D,
     System,
 )
 from dmech import models
@@ -89,55 +91,28 @@ def build() -> HandConfig:
     rack_length = 0.11
     pin_mass = 0.03
 
-    rack = Entity(mass=[0.2])
-    pinion = Entity(mass=[5e-5])
-    pin_u = Entity(mass=[pin_mass, pin_mass])
-    pin_l = Entity(mass=[pin_mass, pin_mass])
-    pivot_u = Entity(mass=[0.5, 0.5])
-    pivot_l = Entity(mass=[0.5, 0.5])
-
-    rack[0] = 0.0
-    pinion[0] = 0.0
-    pin_u[0], pin_u[1] = pose.pin
-    pin_l[0], pin_l[1] = pose.pin[0], -pose.pin[1]
-    pivot_u[0], pivot_u[1] = pose.pivot
-    pivot_l[0], pivot_l[1] = pose.pivot[0], -pose.pivot[1]
+    rack = Slider1D("rack", mass=0.2)
+    pinion = Rotor("pinion", inertia=5e-5)
+    pin_u = Point("pin_u", mass=pin_mass, xy=pose.pin)
+    pin_l = Point("pin_l", mass=pin_mass, xy=(pose.pin[0], -pose.pin[1]))
+    pivot_u = Point("pivot_u", mass=0.5, xy=pose.pivot)
+    pivot_l = Point("pivot_l", mass=0.5, xy=(pose.pivot[0], -pose.pivot[1]))
 
     system = System()
-    for entity in (rack, pinion, pin_u, pin_l, pivot_u, pivot_l):
-        system.add_entity(entity)
+    for body in (rack, pinion, pin_u, pin_l, pivot_u, pivot_l):
+        system.add_body(body)
 
     # Pinion sits above the rack, so +x rolls clockwise.
-    mesh = RackPinion(-pinion_radius)
-    mesh.connect(rack, pinion)
-    system.add_constraint(mesh)
-
-    upper_guide = PointOnLine(pose.alpha)
-    upper_guide.connect(rack, pin_u)
-    system.add_constraint(upper_guide)
-
-    lower_guide = PointOnLine(-pose.alpha)
-    lower_guide.connect(rack, pin_l)
-    system.add_constraint(lower_guide)
-
-    upper_finger = Distance(pose.pivot_to_tip)
-    upper_finger.link(pin_u, pivot_u)
-    system.add_constraint(upper_finger)
-
-    lower_finger = Distance(pose.pivot_to_tip)
-    lower_finger.link(pin_l, pivot_l)
-    system.add_constraint(lower_finger)
-
-    upper_pivot = Fixed([pose.pivot[0], pose.pivot[1]])
-    upper_pivot.fix(pivot_u)
-    system.add_constraint(upper_pivot)
-
-    lower_pivot = Fixed([pose.pivot[0], -pose.pivot[1]])
-    lower_pivot.fix(pivot_l)
-    system.add_constraint(lower_pivot)
+    system.add_joint(RackMesh("drive", rack, pinion, -pinion_radius))
+    system.add_joint(SlideOnRay("guide_u", rack, pin_u, pose.alpha))
+    system.add_joint(SlideOnRay("guide_l", rack, pin_l, -pose.alpha))
+    system.add_joint(Rod("finger_u", pin_u, pivot_u, pose.pivot_to_tip))
+    system.add_joint(Rod("finger_l", pin_l, pivot_l, pose.pivot_to_tip))
+    system.add_joint(FixPoint("pivot_u_fix", pivot_u, pose.pivot))
+    system.add_joint(FixPoint("pivot_l_fix", pivot_l, (pose.pivot[0], -pose.pivot[1])))
 
     # Rest is part-way open, so the closed CAD pose springs open and back.
-    system.add_force(CoordinateSpring(rack, 0, rest=0.012, stiffness=5.0))
+    system.add_force(CoordinateSpring(rack, 0, rest=0.012, stiffness=5.0, name="open_spring"))
     system.initialize()
 
     return HandConfig(
@@ -174,6 +149,6 @@ def build() -> HandConfig:
 def run(_args=None):
     config = build()
     model = models.HandModel.from_config(config)
-    solution, t_eval = integrate_system(config.system, fps=model.fps, t_max=6.0)
+    traj = integrate_system(config.system, fps=model.fps, t_max=6.0)
     print("Calculation complete! Playing animation...")
-    Animator(t_eval, HandView(model, solution, config.system)).run()
+    Animator(traj.t, HandView(model, traj, config.system)).run()
