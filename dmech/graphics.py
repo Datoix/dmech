@@ -337,6 +337,181 @@ class RackPinionView(AnimationView):
         return self._blit_artists()
 
 
+def _place(origin, angle, points, mirror_y=False):
+    c, s = np.cos(angle), np.sin(angle)
+    ox, oy = origin
+    xs, ys = [], []
+    for x, y in points:
+        if mirror_y:
+            y = -y
+        xs.append(ox + c * x - s * y)
+        ys.append(oy + s * x + c * y)
+    return xs, ys
+
+
+def _box(cx, cy, length, width, angle):
+    c, s = np.cos(angle), np.sin(angle)
+    hx, hy = length / 2.0, width / 2.0
+    corners = ((hx, hy), (hx, -hy), (-hx, -hy), (-hx, hy), (hx, hy))
+    xs = [cx + c * px - s * py for px, py in corners]
+    ys = [cy + s * px + c * py for px, py in corners]
+    return xs, ys
+
+
+def _finger_angle(pin, pivot) -> float:
+    return float(np.arctan2(pin[1] - pivot[1], pin[0] - pivot[0]) + np.pi)
+
+
+def _wrap_deg(angle: float) -> float:
+    deg = float(np.degrees(angle))
+    return (deg + 180.0) % 360.0 - 180.0
+
+
+def _ground_pivot(ax, x: float, y: float, outward: float) -> None:
+    apex_y = y + outward * 0.003
+    base_y = y + outward * 0.013
+    ax.fill(
+        [x, x - 0.008, x + 0.008],
+        [apex_y, base_y, base_y],
+        color="#222",
+        zorder=2,
+    )
+    ax.plot(x, y, "o", ms=4.5, color="#222", zorder=5)
+    for i in range(4):
+        x0 = x - 0.008 + i * 0.005
+        ax.plot(
+            [x0, x0 + 0.004],
+            [base_y, base_y + outward * 0.004],
+            color="#222",
+            lw=0.7,
+            zorder=2,
+        )
+
+
+class HandView(AnimationView):
+    _block_length = 0.016
+    _block_width = 0.009
+
+    def __init__(self, model: models.HandModel, solution: Any, system: System):
+        super().__init__(model, solution, system)
+        self._constraint_drift = constraint_drift_series(system, solution, self.n_coords)
+
+    def setup(self, ax) -> None:
+        model = self.model
+        ax.set_xlim(*model.xlim)
+        ax.set_ylim(*model.ylim)
+        ax.set_aspect("equal")
+        ax.grid(True, alpha=0.35)
+        ax.set_title(model.title)
+        self._setup_info_text(ax)
+
+        center = model.workpiece_center
+        radius = model.workpiece_radius
+        angles = np.linspace(0.0, 2.0 * np.pi, 96)
+        ax.plot(
+            center[0] + radius * np.cos(angles),
+            center[1] + radius * np.sin(angles),
+            "--",
+            color="#7aa2d4",
+            lw=1.0,
+            zorder=1,
+        )
+        _ground_pivot(ax, model.upper_pivot[0], model.upper_pivot[1], 1.0)
+        _ground_pivot(ax, model.lower_pivot[0], model.lower_pivot[1], -1.0)
+
+        self.pinion_artist = ax.plot([], [], "-", lw=1.4, color="#534ab7", zorder=3)[0]
+        self.rack_artist = ax.plot([], [], "-", lw=1.6, color="#888480", zorder=2)[0]
+        self.guides = [
+            ax.plot([], [], "-", lw=1.6, color="#888480", zorder=2)[0]
+            for _ in range(2)
+        ]
+        self.blocks = [
+            ax.plot([], [], "-", lw=1.3, color="#222", zorder=4)[0]
+            for _ in range(2)
+        ]
+        self.fingers = [
+            ax.plot([], [], "-", lw=2.0, color="#4a4744", zorder=3)[0]
+            for _ in range(2)
+        ]
+        self.stems = [
+            ax.plot([], [], "-", lw=2.0, color="#0f6e56", zorder=4)[0]
+            for _ in range(2)
+        ]
+        self.jaws = [
+            ax.plot([], [], "-", lw=2.2, color="#0f6e56", zorder=4)[0]
+            for _ in range(2)
+        ]
+        self.pins = [
+            ax.plot([], [], "o", ms=5, color="#222", zorder=6)[0]
+            for _ in range(2)
+        ]
+        self.branch = ax.plot([], [], "o", ms=6, color="#111", zorder=6)[0]
+        self._artists = [
+            self.pinion_artist,
+            self.rack_artist,
+            *self.guides,
+            *self.blocks,
+            *self.fingers,
+            *self.stems,
+            *self.jaws,
+            *self.pins,
+            self.branch,
+        ]
+
+    def _draw_finger(
+        self, side: int, state, pin_index: int, pivot, guide_angle: float, mirror_y: bool,
+    ) -> float:
+        pin = (float(state[pin_index]), float(state[pin_index + 1]))
+        angle = _finger_angle(pin, pivot)
+        tip = (
+            pivot[0] + self.model.pivot_to_tip * np.cos(angle),
+            pivot[1] + self.model.pivot_to_tip * np.sin(angle),
+        )
+        self.fingers[side].set_data([pin[0], tip[0]], [pin[1], tip[1]])
+        self.stems[side].set_data(*_place(pivot, angle, self.model.jaw_stem, mirror_y))
+        self.jaws[side].set_data(*_place(pivot, angle, self.model.jaw_v, mirror_y))
+        self.blocks[side].set_data(*_box(
+            pin[0], pin[1], self._block_length, self._block_width, guide_angle,
+        ))
+        self.pins[side].set_data([pin[0]], [pin[1]])
+        return angle
+
+    def update(self, frame: int) -> List[Any]:
+        model = self.model
+        state = self.solution.y[:, frame]
+        branch_x = float(state[model.rack_x_index])
+        theta = float(state[model.angle_index])
+
+        self.pinion_artist.set_data(*gear_outline(
+            model.pinion_center[0], model.pinion_center[1], model.pinion_radius, theta,
+        ))
+        rack_center = branch_x - model.rack_length / 2.0
+        self.rack_artist.set_data(*RackPinionView._rack_outline(
+            rack_center, model.rack_y, model.rack_length, model.rack_height,
+        ))
+        self.branch.set_data([branch_x], [model.rack_y])
+
+        for guide, sign in zip(self.guides, (1.0, -1.0)):
+            angle = sign * model.guide_angle
+            guide.set_data(
+                [branch_x, branch_x + model.guide_length * np.cos(angle)],
+                [model.rack_y, model.rack_y + model.guide_length * np.sin(angle)],
+            )
+
+        upper = self._draw_finger(
+            0, state, model.upper_pin_index, model.upper_pivot, model.guide_angle, False,
+        )
+        self._draw_finger(
+            1, state, model.lower_pin_index, model.lower_pivot, -model.guide_angle, True,
+        )
+
+        self._info_text.set_text(
+            f"x = {branch_x * 1e3:5.1f} mm   jaw = {_wrap_deg(upper):5.1f}°\n"
+            f"|C|_max = {self._constraint_drift[frame]:.2e} m",
+        )
+        return self._blit_artists()
+
+
 class Animator:
     def __init__(self, t_eval: np.ndarray, view: AnimationView):
         self.t_eval = t_eval

@@ -3,6 +3,7 @@ import argparse
 from dmech.examples import (
     gear_pair,
     gear_train,
+    hand,
     n_body_pendulum,
     pendulum,
     rack_pinion,
@@ -19,6 +20,7 @@ REGISTRY = ExampleRegistry([
     Example("gear", gear_pair.run),
     Example("gear_train", gear_train.run),
     Example("rack", rack_pinion.run, aliases=("rack_pinion",)),
+    Example("hand", hand.run, aliases=("gripper", "manipulator")),
 ])
 
 

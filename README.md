@@ -38,6 +38,7 @@ python main.py nbody --n 10 # 10-body pendulum
 python main.py gear         # meshed gear pair
 python main.py gear_train   # three-gear train
 python main.py rack         # rack and pinion
+python main.py hand         # rack-driven gripper
 ```
 
 Examples live in `dmech/examples/`.
@@ -50,6 +51,7 @@ Examples live in `dmech/examples/`.
 - Rigid rod (between a, b): `|b-a| - L = 0`
 - External gear mesh: `r₁θ₁ + r₂θ₂ = φ₀` (opposite rotation at contact)
 - Rack and pinion: `x − rθ = x₀` (rolling without slip)
+- Guide line through the rack branch `(x_r, 0)` at angle α: `(x − x_r) sin α − y cos α = 0`
 - Applied torque (on angle DOF): `Q_θ = τ`
 - Constraints: `C(q) = 0`, e.g., fixed pivots
 

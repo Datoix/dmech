@@ -92,3 +92,25 @@ class RackPinion(Constraint):
 
     def evaluate(self, coords: jnp.ndarray) -> jnp.ndarray:
         return jnp.atleast_1d(coords[0] - self.radius * coords[1] - self.phase)
+
+
+class PointOnLine(Constraint):
+    """Point (x, y) lies on the line through (x_line, 0) at a fixed angle.
+
+    Coords are [x_line, x, y].
+    """
+
+    def __init__(self, angle: float):
+        super().__init__()
+        angle = jnp.float64(angle)
+        self.sin_a = jnp.sin(angle)
+        self.cos_a = jnp.cos(angle)
+
+    def connect(self, guide: Entity, point: Entity):
+        self.add_entity(guide)
+        self.add_entity(point)
+        self.map_coords(jnp.array([[0, 0], [1, 0], [1, 1]]))
+
+    def evaluate(self, coords: jnp.ndarray) -> jnp.ndarray:
+        x_line, x, y = coords
+        return jnp.atleast_1d((x - x_line) * self.sin_a - y * self.cos_a)

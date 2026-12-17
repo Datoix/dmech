@@ -86,3 +86,20 @@ class SpringForce(Force):
         fb_y = -magnitude * uy
 
         return jnp.array([fa_x, fa_y, fb_x, fb_y])
+
+
+class CoordinateSpring(Force):
+    """Restoring force on one coordinate: F = -k (q - rest)."""
+
+    def __init__(self, entity: Entity, coord: int, rest: float, stiffness: float):
+        self.entity = entity
+        self.coord = coord
+        self.rest = rest
+        self.stiffness = stiffness
+
+    def get_indices(self) -> List[int]:
+        return [self.entity.index + self.coord]
+
+    def evaluate(self, q: jnp.ndarray) -> jnp.ndarray:
+        x = q[self.entity.index + self.coord]
+        return jnp.array([-self.stiffness * (x - self.rest)])
