@@ -9,7 +9,10 @@ from dmech.forces import Force
 
 
 class System:
-    def __init__(self):
+    def __init__(self, ks: float = 150.0, kd: float = 20.0):
+        """ks, kd are Baumgarte position/velocity stabilization gains."""
+        self.ks = float(ks)
+        self.kd = float(kd)
         self.entities: List[Entity] = []
         self.constraints: List[Constraint] = []
         self.forces: List[Force] = []
@@ -64,9 +67,7 @@ class System:
         def solve_step(q: jnp.ndarray, q_dot: jnp.ndarray) -> Tuple[jnp.ndarray, jnp.ndarray]:
             M = self.M
             Q = self._generalized_forces(q)
-
-            ks = 150.0
-            kd = 20.0
+            ks, kd = self.ks, self.kd
 
             C = self._global_constraints(q)
             J, J_dot = jax.jvp(jacobian_fn, (q,), (q_dot,))

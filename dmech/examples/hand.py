@@ -1,8 +1,6 @@
 import math
 from dataclasses import dataclass
 
-import jax.numpy as jnp
-
 from dmech import (
     CoordinateSpring,
     Distance,
@@ -15,10 +13,19 @@ from dmech import (
 from dmech import models
 from dmech.graphics import Animator, HandView
 from dmech.integrator import integrate_system
+from dmech.models import (
+    HandDriveSpec,
+    HandFrameSpec,
+    HandGuideSpec,
+    HandJawSpec,
+    HandPinSpec,
+    HandPivotSpec,
+    HandWorkpieceSpec,
+)
 
 
 @dataclass(frozen=True)
-class _CadPose:
+class CadPose:
     """Closed pose taken from the CAD sketch, in metres."""
 
     alpha: float
@@ -32,7 +39,7 @@ class _CadPose:
     guide_length: float
 
 
-def _cad_pose() -> _CadPose:
+def cad_closed_pose() -> CadPose:
     mm = 1e-3
     diag = 47 * mm
     pin_y = 40 * mm
@@ -42,15 +49,14 @@ def _cad_pose() -> _CadPose:
 
     x_pin = math.sqrt(diag * diag - pin_y * pin_y)
     alpha = math.atan2(pin_y, x_pin)
-    # Apex sits drop below the finger, directly above the workpiece centre.
-    # The 25 mm edges are the tangent sides of the V.
+    # Apex sits `drop` below the finger; 25 mm edges are the tangent V faces.
     reach = pin_y - drop
     beta = math.acos(face / reach)
     dx = face * math.sin(beta)
     dy = face * math.cos(beta)
     apex = (half, -drop)
 
-    return _CadPose(
+    return CadPose(
         alpha=alpha,
         pin=(x_pin, pin_y),
         pivot=(x_pin + half, pin_y),
@@ -66,39 +72,19 @@ def _cad_pose() -> _CadPose:
 @dataclass
 class HandConfig:
     system: System
-    pinion_center: tuple[float, float]
-    pinion_radius: float
-    angle_index: int
-    rack_x_index: int
-    rack_length: float
-    rack_height: float
-    rack_y: float
-    guide_angle: float
-    guide_length: float
-    upper_pin_index: int
-    lower_pin_index: int
-    upper_pivot: tuple[float, float]
-    lower_pivot: tuple[float, float]
-    pivot_to_tip: float
-    jaw_stem: tuple[tuple[float, float], ...]
-    jaw_v: tuple[tuple[float, float], ...]
-    workpiece_center: tuple[float, float]
-    workpiece_radius: float
-    xlim: tuple[float, float]
-    ylim: tuple[float, float]
+    drive: HandDriveSpec
+    guides: HandGuideSpec
+    pins: HandPinSpec
+    pivots: HandPivotSpec
+    jaw: HandJawSpec
+    workpiece: HandWorkpieceSpec
+    frame: HandFrameSpec
     view_radius: float
     title: str = "P-(P-O-O) Gripper"
 
 
-def _lock(point: Entity, xy: tuple[float, float]) -> Fixed:
-    fixed = Fixed([xy[0], xy[1]])
-    fixed.add_entity(point)
-    fixed.map_coords(jnp.array([[0, 0], [0, 1]]))
-    return fixed
-
-
 def build() -> HandConfig:
-    pose = _cad_pose()
+    pose = cad_closed_pose()
     pinion_radius = 0.015
     rack_length = 0.11
     pin_mass = 0.03
@@ -142,8 +128,13 @@ def build() -> HandConfig:
     lower_finger.link(pin_l, pivot_l)
     system.add_constraint(lower_finger)
 
-    system.add_constraint(_lock(pivot_u, pose.pivot))
-    system.add_constraint(_lock(pivot_l, (pose.pivot[0], -pose.pivot[1])))
+    upper_pivot = Fixed([pose.pivot[0], pose.pivot[1]])
+    upper_pivot.fix(pivot_u)
+    system.add_constraint(upper_pivot)
+
+    lower_pivot = Fixed([pose.pivot[0], -pose.pivot[1]])
+    lower_pivot.fix(pivot_l)
+    system.add_constraint(lower_pivot)
 
     # Rest is part-way open, so the closed CAD pose springs open and back.
     system.add_force(CoordinateSpring(rack, 0, rest=0.012, stiffness=5.0))
@@ -151,26 +142,31 @@ def build() -> HandConfig:
 
     return HandConfig(
         system=system,
-        pinion_center=(-rack_length / 2, pinion_radius),
-        pinion_radius=pinion_radius,
-        angle_index=pinion.index,
-        rack_x_index=rack.index,
-        rack_length=rack_length,
-        rack_height=0.008,
-        rack_y=0.0,
-        guide_angle=pose.alpha,
-        guide_length=pose.guide_length,
-        upper_pin_index=pin_u.index,
-        lower_pin_index=pin_l.index,
-        upper_pivot=pose.pivot,
-        lower_pivot=(pose.pivot[0], -pose.pivot[1]),
-        pivot_to_tip=pose.pivot_to_tip,
-        jaw_stem=pose.jaw_stem,
-        jaw_v=pose.jaw_v,
-        workpiece_center=pose.workpiece_center,
-        workpiece_radius=pose.workpiece_radius,
-        xlim=(-0.13, 0.18),
-        ylim=(-0.105, 0.115),
+        drive=HandDriveSpec(
+            pinion_center=(-rack_length / 2, pinion_radius),
+            pinion_radius=pinion_radius,
+            angle_index=pinion.index,
+            rack_x_index=rack.index,
+            rack_length=rack_length,
+            rack_height=0.008,
+            rack_y=0.0,
+        ),
+        guides=HandGuideSpec(angle=pose.alpha, length=pose.guide_length),
+        pins=HandPinSpec(upper_index=pin_u.index, lower_index=pin_l.index),
+        pivots=HandPivotSpec(
+            upper=pose.pivot,
+            lower=(pose.pivot[0], -pose.pivot[1]),
+        ),
+        jaw=HandJawSpec(
+            pivot_to_tip=pose.pivot_to_tip,
+            stem=pose.jaw_stem,
+            v_face=pose.jaw_v,
+        ),
+        workpiece=HandWorkpieceSpec(
+            center=pose.workpiece_center,
+            radius=pose.workpiece_radius,
+        ),
+        frame=HandFrameSpec(xlim=(-0.13, 0.18), ylim=(-0.105, 0.115)),
         view_radius=0.18,
     )
 

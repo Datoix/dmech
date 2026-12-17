@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Iterator, List
+from typing import Iterator, List, Sequence
 
 import jax.numpy as jnp
 
@@ -33,9 +33,20 @@ class Constraint(ABC):
 
 
 class Fixed(Constraint):
-    def __init__(self, target_coords: List[float]):
+    """Hold selected DOFs of one entity at constant target values."""
+
+    def __init__(self, target_coords: Sequence[float]):
         super().__init__()
         self.target = jnp.array(target_coords, dtype=jnp.float64)
+
+    def fix(self, entity: Entity, local_dofs: Sequence[int] | None = None):
+        """Pin ``entity`` DOFs. Defaults to the first ``len(target)`` coordinates."""
+        if local_dofs is None:
+            local_dofs = range(len(self.target))
+        if len(local_dofs) != len(self.target):
+            raise ValueError("local_dofs length must match target_coords")
+        self.add_entity(entity)
+        self.map_coords(jnp.array([[0, int(i)] for i in local_dofs]))
 
     def evaluate(self, coords: jnp.ndarray) -> jnp.ndarray:
         return jnp.atleast_1d(coords - self.target)

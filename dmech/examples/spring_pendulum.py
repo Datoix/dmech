@@ -1,7 +1,5 @@
 from dataclasses import dataclass
 
-import jax.numpy as jnp
-
 from dmech import ConstantForce, Entity, Fixed, SpringForce, System
 from dmech import models
 from dmech.graphics import Animator, SpringView
@@ -38,8 +36,7 @@ def build() -> SpringPendulumConfig:
     system.add_entity(bob2)
 
     pin = Fixed([0.0, 0.0])
-    pin.add_entity(pivot)
-    pin.map_coords(jnp.array([[0, 0], [0, 1]]))
+    pin.fix(pivot)
     system.add_constraint(pin)
 
     for entity in (pivot, bob1, bob2):

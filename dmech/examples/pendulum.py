@@ -1,8 +1,6 @@
 import math
 from dataclasses import dataclass
 
-import jax.numpy as jnp
-
 from dmech import ConstantForce, Distance, Entity, Fixed, System
 from dmech import models
 from dmech.graphics import Animator, RodView
@@ -36,8 +34,7 @@ def build() -> PendulumConfig:
     system.add_entity(bob)
 
     pin = Fixed([0.0, 0.0])
-    pin.add_entity(pivot)
-    pin.map_coords(jnp.array([[0, 0], [0, 1]]))
+    pin.fix(pivot)
     system.add_constraint(pin)
 
     rod = Distance(rod_length)
