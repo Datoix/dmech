@@ -32,7 +32,6 @@ Then run:
 python main.py              # spring double pendulum (default)
 python main.py spring_double
 python main.py pendulum     # single rigid rod
-python main.py double       # rigid double pendulum
 python main.py triple       # rigid triple pendulum
 python main.py nbody        # n-body pendulum (default 5 bobs, use --n to change)
 python main.py nbody --n 10 # 10-body pendulum

@@ -35,12 +35,14 @@ def build() -> RackPinionConfig:
     coupling.connect(rack, pinion)
     system.add_constraint(coupling)
 
-    system.add_force(ConstantForce(rack, 0, 4.0))
+    # Small force so the rack stays inside the view. Pinion is below the
+    # rack: +x rolls counterclockwise, which matches x - r*theta.
+    system.add_force(ConstantForce(rack, 0, 0.08))
     system.initialize()
 
     return RackPinionConfig(
         system=system,
-        pinion_center=(0.0, radius),
+        pinion_center=(0.0, -radius),
         pinion_radius=radius,
         angle_index=1,
         rack=models.RackSpec(y=0.0, length=3.0, height=0.15, x_index=0),

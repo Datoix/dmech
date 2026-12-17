@@ -37,8 +37,8 @@ class System:
             coords_builder.extend([*entity.initial_coords])
             mass_builder.extend(entity.mass)
 
-        self.coords = jnp.array(coords_builder, dtype=jnp.float32)
-        self.M = jnp.diag(jnp.array(mass_builder, dtype=jnp.float32))
+        self.coords = jnp.array(coords_builder, dtype=jnp.float64)
+        self.M = jnp.diag(jnp.array(mass_builder, dtype=jnp.float64))
 
         for constraint in self.constraints:
             constraint.cache_indices()

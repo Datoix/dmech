@@ -25,6 +25,7 @@ class RodModel(ModelBase):
         return cls(
             title=config.title,
             view_radius=config.view_radius,
+            y_top=config.view_radius,
             rod_lengths=lengths,
             gravity=config.gravity,
         )

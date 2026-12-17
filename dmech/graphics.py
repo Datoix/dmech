@@ -23,7 +23,7 @@ def segment_lengths(xs: Sequence[float], ys: Sequence[float]) -> List[float]:
 def constraint_drift_series(system: System, solution: Any, n_coords: int) -> np.ndarray:
     drifts = []
     for frame in range(solution.y.shape[1]):
-        q = jnp.array(solution.y[:n_coords, frame], dtype=jnp.float32)
+        q = jnp.array(solution.y[:n_coords, frame], dtype=jnp.float64)
         c = system._global_constraints(q)
         drifts.append(float(np.max(np.abs(np.array(c)))))
     return np.array(drifts)

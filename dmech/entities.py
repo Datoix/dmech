@@ -6,7 +6,7 @@ import jax.numpy as jnp
 class Entity:
     def __init__(self, mass: List[float]):
         self.mass = mass
-        self.initial_coords = jnp.zeros(len(mass), dtype=jnp.float32)
+        self.initial_coords = jnp.zeros(len(mass), dtype=jnp.float64)
         self.index: int = None
 
     def __getitem__(self, key: int) -> float:

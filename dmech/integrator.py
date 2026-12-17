@@ -77,8 +77,8 @@ def integrate_system(
             Derivative of state [dq/dt, d^2q/dt^2]
         """
         # Extract position (q) and velocity (q_dot) from state vector y
-        q = jnp.array(y[:n_coords], dtype=jnp.float32)       # q: shape (n,)
-        q_dot = jnp.array(y[n_coords:], dtype=jnp.float32)   # q_dot: shape (n,)
+        q = jnp.array(y[:n_coords], dtype=jnp.float64)
+        q_dot = jnp.array(y[n_coords:], dtype=jnp.float64)
 
         # Compute acceleration: q_ddot and (optionally) constraint forces
         # system.solve returns (q_ddot, lagrange_multipliers)
@@ -91,13 +91,17 @@ def integrate_system(
     # Integrate the ODE system defined by dynamics()
     solution = solve_ivp(
         dynamics,
-        [0, t_max],   # Time interval
-        y0,           # Initial state
+        [0, t_max],
+        y0,
         t_eval=t_eval,
         method=method,
         rtol=rtol,
         atol=atol,
     )
+    if not solution.success:
+        reached = float(solution.t[-1]) if len(solution.t) else 0.0
+        raise RuntimeError(
+            f"integration failed at t={reached:.4g}: {solution.message}"
+        )
 
-    # Return the full solution and time vector
     return solution, t_eval

@@ -35,7 +35,7 @@ class Constraint(ABC):
 class Fixed(Constraint):
     def __init__(self, target_coords: List[float]):
         super().__init__()
-        self.target = jnp.array(target_coords, dtype=jnp.float32)
+        self.target = jnp.array(target_coords, dtype=jnp.float64)
 
     def evaluate(self, coords: jnp.ndarray) -> jnp.ndarray:
         return jnp.atleast_1d(coords - self.target)
@@ -64,9 +64,9 @@ class GearRatio(Constraint):
 
     def __init__(self, r1: float, r2: float, phase: float = 0.0):
         super().__init__()
-        self.r1 = jnp.float32(r1)
-        self.r2 = jnp.float32(r2)
-        self.phase = jnp.float32(phase)
+        self.r1 = jnp.float64(r1)
+        self.r2 = jnp.float64(r2)
+        self.phase = jnp.float64(phase)
 
     def mesh(self, gear_a: Entity, gear_b: Entity):
         self.add_entity(gear_a)
@@ -82,8 +82,8 @@ class RackPinion(Constraint):
 
     def __init__(self, radius: float, phase: float = 0.0):
         super().__init__()
-        self.radius = jnp.float32(radius)
-        self.phase = jnp.float32(phase)
+        self.radius = jnp.float64(radius)
+        self.phase = jnp.float64(phase)
 
     def connect(self, rack: Entity, pinion: Entity):
         self.add_entity(rack)
