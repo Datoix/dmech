@@ -12,7 +12,7 @@ First, set up a virtual environment:
 ```bat
 python -m venv .venv
 .venv\Scripts\activate
-pip install jax scipy numpy matplotlib
+pip install jax scipy numpy matplotlib pytest
 ```
 </details>
 
@@ -22,9 +22,15 @@ pip install jax scipy numpy matplotlib
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install jax scipy numpy matplotlib
+pip install jax scipy numpy matplotlib pytest
 ```
 </details>
+
+Tests:
+
+```bash
+pytest
+```
 
 Then run:
 
