@@ -1,86 +1,142 @@
 # dmech
 
-2D multibody dynamics with holonomic constraints. Gravity and spring forces are handled as generalized forces. Constraints are solved each step using a KKT system. Integration uses scipy RK45, animation uses matplotlib.
+2D multibody dynamics with holonomic constraints. Bodies and joints are named.
+Forces are generalized forces. Constraints are solved each step with a KKT system.
+Integration uses SciPy RK45; animation uses Matplotlib.
 
-## Run
-
-First, set up a virtual environment:
-
-<details>
-<summary><strong>Windows</strong></summary>
-
-```bat
-python -m venv .venv
-.venv\Scripts\activate
-pip install jax scipy numpy matplotlib pytest
-```
-</details>
-
-<details>
-<summary><strong>Linux/macOS</strong></summary>
+## Setup
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install jax scipy numpy matplotlib pytest
 ```
-</details>
 
-Tests:
+On Windows, activate with `.venv\Scripts\activate`.
+
+## Run examples
+
+```bash
+python main.py              # spring double pendulum (default)
+python main.py pendulum
+python main.py triple
+python main.py nbody --n 10
+python main.py gear
+python main.py gear_train
+python main.py rack
+python main.py hand         # rack-driven P-(P-O-O) gripper
+```
 
 ```bash
 pytest
 ```
 
-Then run:
+## Assembly API
 
-```bash
-python main.py              # spring double pendulum (default)
-python main.py spring_double
-python main.py pendulum     # single rigid rod
-python main.py triple       # rigid triple pendulum
-python main.py nbody        # n-body pendulum (default 5 bobs, use --n to change)
-python main.py nbody --n 10 # 10-body pendulum
-python main.py gear         # meshed gear pair
-python main.py gear_train   # three-gear train
-python main.py rack         # rack and pinion
-python main.py hand         # rack-driven gripper
+Build a system from named bodies, joints, and forces:
+
+```python
+from dmech import FixPoint, Gravity2D, Point, Rod, System
+from dmech.integrator import integrate_system
+
+pivot = Point("pivot", mass=1.0, xy=(0.0, 0.0))
+bob = Point("bob", mass=1.5, xy=(1.0, 0.0))
+
+system = System()
+system.add_body(pivot)
+system.add_body(bob)
+system.add_joint(FixPoint("pin", pivot, (0.0, 0.0)))
+system.add_joint(Rod("rod", pivot, bob, length=1.0))
+system.add_force(Gravity2D(bob))
+system.initialize()
+
+traj = integrate_system(system, t_max=2.0, fps=60)
+print(traj.coord("bob", 0)[:5])
+print(traj.reaction("pin", frame=0))
 ```
 
-Examples live in `dmech/examples/`.
+### Bodies
+
+| Type | DOFs | Use |
+| --- | --- | --- |
+| `Point(name, mass, xy)` | `x, y` | planar mass |
+| `Slider1D(name, mass, x)` | `x` | prismatic coordinate |
+| `Rotor(name, inertia, theta)` | `θ` | gear / pinion |
+
+### Joints
+
+| Type | Constraint |
+| --- | --- |
+| `FixPoint(name, point, xy)` | hold a point fixed |
+| `Rod(name, a, b, length)` | fixed distance |
+| `SlideOnRay(name, slider, point, angle)` | point on a ray through `(x_slider, 0)` |
+| `RackMesh(name, rack, pinion, radius)` | `x − rθ = phase` |
+| `GearMesh(name, a, b, r1, r2)` | `r₁θ₁ + r₂θ₂ = phase` |
+
+### Forces
+
+- `Gravity2D(point, g=9.81)`
+- `SpringForce(a, b, rest_length, stiffness)`
+- `CoordinateSpring(body, coord, rest, stiffness, damping=0)`
+- `ConstantForce(body, coord, value)`
+
+Force `evaluate(q, q_dot)` can use velocity (for damping).
+
+### Trajectory
+
+`integrate_system(...)` returns a `Trajectory` with:
+
+- `t`, `q`, `q_dot`, `q_ddot`, `lam`
+- `constraint_drift()`
+- `coord(body_name, dof=0)`
+- `reaction(joint_name, frame=None)` — joint reaction from `Jᵀλ`
+
+Example: plot the upper pivot reaction on the hand:
+
+```python
+from dmech.examples import hand
+from dmech.integrator import integrate_system
+
+cfg = hand.build()
+traj = integrate_system(cfg.system, t_max=3.0, fps=60)
+fx = [r["force"][0] for r in traj.reaction("pivot_u_fix")]
+```
 
 ## Equations
 
-- State: `q` (coords), `q_dot` (velocities), diagonal mass matrix `M`
-- Gravity (y-direction on mass i): `F_gi = -m_i * g`
-- Spring (between a, b): `F_a = k (|b-a| - L0) * (b-a)/|b-a|`, `F_b = -F_a`
-- Rigid rod (between a, b): `|b-a| - L = 0`
-- External gear mesh: `r₁θ₁ + r₂θ₂ = φ₀` (opposite rotation at contact)
-- Rack and pinion: `x − rθ = x₀` (rolling without slip)
-- Guide line through the rack branch `(x_r, 0)` at angle α: `(x − x_r) sin α − y cos α = 0`
-- Applied torque (on angle DOF): `Q_θ = τ`
-- Constraints: `C(q) = 0`, e.g., fixed pivots
+State: coordinates `q`, velocities `q̇`, diagonal mass `M`.
 
-At each step:
+Holonomic constraints `C(q) = 0`. At each step the KKT system is
+
 ```
-[ M  -J.T ] [ q_ddot   ]   [ Q ]
-[ J   0   ] [ lambda   ] = [ -J_dot*q_dot - ks*C - kd*C_dot ]
+[ M   -Jᵀ ] [ q̈ ]   [ Q ]
+[ J    0  ] [ λ  ] = [ -J̇ q̇ - ks C - kd Ċ ]
 ```
-where
-- `J` = constraint Jacobian (`∂C/∂q`)
-- `Q` = generalized forces
-- `ks`, `kd` = stabilization gains
+
+- `J = ∂C/∂q`
+- `Q` = generalized applied forces
+- `ks`, `kd` = Baumgarte gains (`System(ks=..., kd=...)`)
+- Generalized constraint force on the DOFs is `Jᵀλ`
+
+Useful special cases:
+
+- Rigid rod: `|b − a| − L = 0`
+- External gear mesh: `r₁θ₁ + r₂θ₂ = φ₀`
+- Rack and pinion: `x − rθ = x₀`
+- Guide ray at angle α through `(x_r, 0)`: `(x − x_r) sin α − y cos α = 0`
 
 ## Layout
 
 ```
 dmech/
-  entities.py      point masses / DOFs
+  bodies.py        Point, Slider1D, Rotor
+  joints.py        named holonomic joints + reaction()
   forces.py        gravity, springs, ...
-  constraints.py   fixed joints, ...
-  system.py        KKT engine
-  integrator.py    scipy time stepping
-  graphics.py      animation
+  system.py        KKT assembly
+  trajectory.py    sampled q, q̇, q̈, λ
+  integrator.py    SciPy time stepping
+  graphics/        animation views
   examples/        model setups
-main.py            entry point
+tests/             pytest suite
+main.py            example runner
 ```
